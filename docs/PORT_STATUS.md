@@ -13,7 +13,8 @@ This file has three lists:
 ## The state in short
 
 - The port has all parts of the original game that this server supports, except the parts that the owner decided against (see [Decisions of the owner](#decisions-of-the-owner)).
-- Nobody has played the port for a long time. The tests are the checks in `godot/checks/`, scratch runs of single features, screenshots, and the comparisons with Ruffle named in this file and in `docs/GODOT_BATTLES.md`. A long play from a new empire, and with an advanced save, can find faults that cross features. Do it before the release.
+- Nobody has played the port for a long time. The tests are the checks in `godot/checks/`, scratch runs of single features, screenshots, and the comparisons with Ruffle named in this file and in `docs/GODOT_BATTLES.md`. A long play by a person, from a new empire and with an advanced save, is still necessary before the release.
+- Automated long runs (see "Check the rules" in `godot/README.md`): 3.5 hours of headless play in 21 runs (38,028 actions, from new empires and from `villages/Arthur30.json`), 90 minutes of random input on the exported Linux build, and 100 saves of these runs loaded by the Python server. They found no damaged save, no script error, no crash and no save that the server refused. They found two faults, which are fixed: the level went up from experience that the client does not count (the free Soul Mixer), and battles did not free their memory.
 - The port was run only on Linux.
 
 ## 1. Differences from the client that stay
@@ -113,6 +114,8 @@ For each part: what was done, and what a comparison needs. "From the code" means
 | The place of the host on a stage larger than 760 × 600 | Not compared. | Ruffle in a larger page. |
 | The news window opening at the start of a session | From the code. It did not open in the Ruffle runs, because no window of a town quest opened first. | A Ruffle session that starts with a town quest window, at level 5 or higher. |
 | The tool tips and the menus of the HUD during a change of the window size | Not checked. | A port run only. |
+| The unit limit (`units_limit`) counts the units on the map and in the training queues, not the units inside buildings (`_unit_count` in `village/village_units.gd`). A long run trained a 4th Spider Orc Rider while one was inside a Large Refuge. | From the code. The server has no unit limit. | Ruffle with a limited unit inside a building. |
+| The yellow "Visit" box of the neighbour bar stays after a click on a neighbour and shows over open windows, for example the PvP Shields window. | Seen in screenshots of a long run. | Ruffle with the same clicks. |
 
 ### Points where only Ruffle was seen, not Flash Player
 

@@ -204,6 +204,12 @@ godot --headless --path godot --script res://checks/rider_game_check.gd -- --dat
 
 The exit code is the number of failed checks. Run the village check after you change the village rules or the save code, the battle check after you change the battle rules or the path search, the quest check after you change the quests, the spell check after you change the spells, and the mini-game check after you change the mini-game or `flash_clip.gd`.
 
+`checks/long_run.gd` is not a check with expected values: it plays the village for a long time without a window, with random actions through the same domain code as the screens and a simulated clock, from a new empire or from `--save`. After each action it checks rules that every state must keep (no negative resources, no overlaps, a level that the experience of the client reaches, and others), and every 25 actions it loads the save again and compares it. It also catches script errors. A fault prints the seed and the action number, so that the same run can repeat it. `tools/long_run.sh` runs several seeds in parallel. `tools/server_save_check.py` loads saves into a scratch copy of the Python server and checks that the server accepts them. `tools/monkey_run.sh` plays the exported Linux build with random clicks and keys on Xvfb and looks for crashes, errors and a frozen screen. Each script has its options at the top.
+
+```bash
+godot --headless --path godot --script res://checks/long_run.gd -- --data <data folder> --seed 1 --minutes 10 --out <folder>
+```
+
 `checks/quest_compare.gd` is not a check: it plays a quest with a plan of orders and prints the course of the battle, for the comparison with the original client, which `tools/ruffle_quest.js` plays in Ruffle. `docs/GODOT_BATTLES.md` ("Comparison with the original client") has the method.
 
 ## Layout
