@@ -782,11 +782,12 @@ func save_to_file(save_path: String) -> Error:
 ## sends "rt_level_up" for each level, and the server gives the reward of that
 ## level and, from a configured level, mana. The client does not check the level
 ## when it loads a save, so a save can keep more experience than its level needs.
+## The client counts only its own experience, without _unpublished_xp.
 ## The client gives the Wizardry Academy only at a level that the player
 ## reaches in the own village: in_village is false for the experience of a quest.
 func _add_xp(amount: int, in_village: bool = true) -> void:
 	_map["xp"] = get_xp() + amount
-	while get_next_level_xp() >= 0 and get_xp() >= get_next_level_xp():
+	while get_next_level_xp() >= 0 and get_xp() - _unpublished_xp >= get_next_level_xp():
 		var new_level := get_level() + 1
 		var reached := _config.levels[new_level - 1]
 		_add_resource(reached.reward_type, reached.reward_amount)

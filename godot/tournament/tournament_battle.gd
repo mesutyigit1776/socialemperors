@@ -66,7 +66,7 @@ static func create(map: Village, places: Array[int], formation: int, bot_places:
 	battle.bot_team = battle._place_team(bot_places, bot_formation, BOT_ORIGIN, true, config)
 	battle.ai = TournamentAI.new(battle.bot_team, battle.player_team)
 	battle.sim.died.connect(battle._on_died)
-	battle.sim.hit.connect(func(_target: BattleFighter, _attacker: BattleFighter, _damage: int, _critical: bool) -> void: battle.changed.emit())
+	battle.sim.hit.connect(battle._on_hit)
 	return battle
 
 
@@ -183,6 +183,10 @@ func _add(def: GameConfig.ItemDef, tile: Vector2i, team: BattleFighter.Team, fra
 	if _sprites != null:
 		item.graphic = BattleGraphic.of(_sprites.get_sprite(def.img_name), def.is_unit(), frame)
 	return item
+
+
+func _on_hit(_target: BattleFighter, _attacker: BattleFighter, _damage: int, _critical: bool) -> void:
+	changed.emit()
 
 
 func _on_died(unit: BattleFighter, _killer: BattleFighter) -> void:

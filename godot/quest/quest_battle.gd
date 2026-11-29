@@ -143,9 +143,7 @@ static func create(quest_island: QuestIsland, map: Village, army: Dictionary, co
 	quest._land_army()
 	quest.sim.died.connect(quest._on_died)
 	quest.sim.converted.connect(quest._on_converted)
-	quest.sim.gold_earned.connect(func(amount: int) -> void:
-		quest.gold += amount
-		quest.changed.emit())
+	quest.sim.gold_earned.connect(quest._on_gold_earned)
 	return quest
 
 
@@ -419,6 +417,11 @@ func _add_free_units(def: GameConfig.ItemDef, count: int) -> void:
 func _pays_gold(item: Variant) -> bool:
 	var fighter := item as BattleFighter
 	return fighter != null and fighter.team == BattleFighter.Team.ENEMY and fighter.def.attack > 0 and fighter.def.collect == 0
+
+
+func _on_gold_earned(amount: int) -> void:
+	gold += amount
+	changed.emit()
 
 
 func _on_died(item: BattleFighter, _killer: BattleFighter) -> void:

@@ -165,13 +165,42 @@ func _init(random: RandomNumberGenerator) -> void:
 	rng = random
 
 
-## Fighters refer to each other through their targets. The battle clears these
-## references when it ends, so that the fighters can be freed.
+## Fighters refer to each other through their targets. The sim clears these
+## references when it is freed, so that the fighters can be freed too. Methods
+## of the sim cannot be called here, so this does not use release().
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for item in fighters + _removed:
 			item.target = null
 			item.targeted_by.clear()
+
+
+## Clears the references that make cycles, so that the sim and its fighters can
+## be freed when the battle is over. Fighters refer to each other through their
+## targets, and the callables of abilities, AIs, timers and connections keep
+## the sim and its fighters. The sim must not step after this; BattleView calls
+## it when it is deleted.
+func release() -> void:
+	for item in fighters + _removed:
+		item.target = null
+		item.targeted_by.clear()
+		item.ability = null
+		item.ai = null
+		item.forced_events.clear()
+		item.forced_end = Callable()
+	for shot in projectiles:
+		shot.on_land = Callable()
+	fighters.clear()
+	_removed.clear()
+	projectiles.clear()
+	_tiles.clear()
+	_domes.clear()
+	_enhanced.clear()
+	_timers.clear()
+	_shields.clear()
+	for sig in get_signal_list():
+		for connection in get_signal_connection_list(sig.name):
+			disconnect(sig.name, connection.callable)
 
 
 ## Adds an item of the map. tile is the anchor tile, as in a save.

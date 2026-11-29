@@ -83,6 +83,10 @@ func _init(village: Village, attacks: Array[VillageAttacks.Group], config: GameC
 	sim.died.connect(_on_died)
 
 
+func _on_ai_said(unit: BattleFighter, text: String) -> void:
+	said.emit(unit, text)
+
+
 func _on_died(fighter: BattleFighter, _killer: BattleFighter) -> void:
 	if not fighter.is_unit() or fighter.summoned:
 		return
@@ -116,7 +120,7 @@ func _add_group(group: VillageAttacks.Group) -> void:
 		role.clear()
 	ai.captain = null
 	ai.step_start = sim.frame - group.frames
-	ai.said.connect(func(unit: BattleFighter, text: String) -> void: said.emit(unit, text))
+	ai.said.connect(_on_ai_said)
 	for attacker in group.attackers:
 		var tile: Variant = BattleFormation.nearest_free_tile(attacker.tile, CollectiveAI.WHOLE_MAP, sim.is_free)
 		var fighter := _add(attacker.def, tile if tile != null else attacker.tile, attacker.team)

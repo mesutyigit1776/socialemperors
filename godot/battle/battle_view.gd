@@ -139,6 +139,11 @@ class _Overlay:
 			paint.call(self)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _sim != null:
+		_sim.release()
+
+
 func _ready() -> void:
 	add_child(_land_layer)
 	add_child(_below_layer)

@@ -99,7 +99,7 @@ static func create(map: Village, army: Dictionary, loot_amounts: Dictionary, con
 		battle._player_units += int(army[id])
 	battle.sim.hit.connect(battle._on_hit)
 	battle.sim.died.connect(battle._on_died)
-	battle.sim.converted.connect(func(unit: BattleFighter, _team: BattleFighter.Team) -> void: battle._on_died(unit, null))
+	battle.sim.converted.connect(battle._on_converted)
 	battle.has_town_hall = battle._targets.any(func(item: BattleFighter) -> bool: return item.def.subcat_functional == SUBCAT_TOWN_HALL)
 	if not battle.has_town_hall:
 		battle._win()
@@ -266,6 +266,10 @@ func _on_hit(target: BattleFighter, _attacker: BattleFighter, damage: int, _crit
 		if _per_damage[code] * done > 0:
 			sim.show_numbers(target, [[code, _per_damage[code] * done]])
 	changed.emit()
+
+
+func _on_converted(unit: BattleFighter, _team: BattleFighter.Team) -> void:
+	_on_died(unit, null)
 
 
 func _on_died(item: BattleFighter, _killer: BattleFighter) -> void:
