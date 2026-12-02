@@ -89,13 +89,27 @@ func _init(village_battle: VillageBattle, village: Village, ui: UiLibrary, cast_
 	_update_status()
 
 
-## The fight started with a click of the player on an enemy: the unit of the
-## player attacks it, as the click would order in the client.
-func order_attack(unit: Village.PlacedItem, target_tile: Vector2i) -> void:
-	var fighter := battle.fighter_of(unit)
-	if fighter != null:
-		var units: Array[BattleFighter] = [fighter]
-		battle.sim.order(units, target_tile)
+## The fight started with a click of the player on an enemy: the selected
+## units of the player attack it, as the click would order in the client.
+func order_attack(units: Array[Village.PlacedItem], target_tile: Vector2i) -> void:
+	var fighters: Array[BattleFighter] = []
+	for unit in units:
+		var fighter := battle.fighter_of(unit)
+		if fighter != null:
+			fighters.append(fighter)
+	battle.sim.order(fighters, target_tile)
+
+
+## The units of the player that walked when the fight started go on to the
+## end of their walk: in the client a walk of the player does not stop when
+## enemies come (BattleAI.State.FORCED_MOVE). walks: unit -> tile.
+func continue_walks(walks: Dictionary) -> void:
+	for unit: Village.PlacedItem in walks:
+		var fighter := battle.fighter_of(unit)
+		if fighter != null:
+			# Not BattleSim.order_walk(), which plays the sound of a new order.
+			fighter.ai.state = BattleAI.State.FORCED_MOVE
+			battle.sim.walk(fighter, walks[unit])
 
 
 ## The player clicked attack button id of the special unit in the village:

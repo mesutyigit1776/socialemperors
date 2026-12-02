@@ -74,6 +74,9 @@ var fire_flames: Array = []
 ## the client for their bar; null without an import of them.
 var effects: SpriteLibrary
 var ui: UiLibrary
+## True while units of the player are selected: then the pointer over an
+## enemy is the sword (MouseCursor).
+var units_selected := func() -> bool: return false
 
 # Placement mode. _placing_item is null when the mode is off. _moving is the
 # item that moves, or null when the player builds a new item.
@@ -534,6 +537,8 @@ func _process(_delta: float) -> void:
 	if _map_hovered != null and (is_placing() or selection_tool or get_viewport().gui_get_hovered_control() != null):
 		_map_hovered = null
 		_show_hovered()
+	var enemy: bool = _map_hovered != null and (_village.is_enemy_unit(_map_hovered) or _village.quest_roles.get(_map_hovered) == Village.QuestRole.ENEMY)
+	MouseCursor.show_sword(ui, enemy and units_selected.call(), get_tree().root.content_scale_factor)
 	# An item that gets damaged shows the bar of update_damage().
 	if _hover_bar != null and _health_bars.has(_hovered):
 		_hover_bar.queue_free()
@@ -564,8 +569,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_press_position = event.position
 			elif event.position.distance_to(_press_position) <= CLICK_MAX_DISTANCE:
 				_press_position = Vector2.INF
-				var tile := IsoGrid.map_to_tile(make_input_local(event).position)
-				map_clicked.emit(tile, _village.item_at(tile))
+				var point := make_input_local(event).position as Vector2
+				# The item that the mouse shows (see _item_under()), as in the client, which tests the graphics.
+				map_clicked.emit(IsoGrid.map_to_tile(point), _item_under(point))
 		return
 	if event is InputEventMouseMotion:
 		_update_placement(IsoGrid.map_to_tile(make_input_local(event).position))

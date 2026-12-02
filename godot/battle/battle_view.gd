@@ -361,6 +361,10 @@ func _process(delta: float) -> void:
 	if _map_hovered != null and get_viewport().gui_get_hovered_control() != null:
 		_map_hovered = null
 	_show_hovered()
+	if is_visible_in_tree():
+		var enemy := _map_hovered != null and not _map_hovered.dead and _map_hovered.team == BattleFighter.Team.ENEMY
+		var units := _selected.any(func(fighter: BattleFighter) -> bool: return fighter.is_unit() and not fighter.dead and fighter.team == BattleFighter.Team.PLAYER)
+		MouseCursor.show_sword(_ui, enemy and units, get_tree().root.content_scale_factor)
 	if _info != null:
 		_info.place(_nodes[_hovered].position)
 		_show_info_production()

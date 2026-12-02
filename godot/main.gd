@@ -199,6 +199,7 @@ func _ready() -> void:
 		_view.move_confirmed.connect(_on_move_confirmed)
 		_view.map_clicked.connect(_on_map_clicked)
 		_view.units_boxed.connect(_on_units_boxed)
+		_view.units_selected = func() -> bool: return not _selected_units().is_empty()
 		_specials = SpecialActions.new(_village, _config, _rng)
 		_goals = GoalBook.new(_village, _config, _goal_steps, _host)
 		_tutorial = Tutorial.new(_village, _config, _host)
@@ -285,7 +286,7 @@ func _ready() -> void:
 		add_child(_spell_layer)
 		_add_spell_book()
 		SoundPlayer.play_music(SoundPlayer.town_music(_village.race))
-		_enemies = VillageEnemies.new(_village, _view, _config, _rng, _orders.is_busy)
+		_enemies = VillageEnemies.new(_village, _view, _config, _rng, _orders.is_busy, _orders.tile_of)
 		_enemies.fight_needed.connect(func() -> void: _start_village_fight())
 		add_child(_enemies)
 		_town_quests = TownQuests.new(_village, _config, _rng)
@@ -709,9 +710,9 @@ func _on_map_clicked(tile: Vector2i, placed: Village.PlacedItem) -> void:
 			or _enemies.has_attacker_at(tile):
 		if not _tutorial.allows_orders():
 			return
-		var attacker := _selected if _selected != null and _village.is_own_unit(_selected) else null
-		_start_village_fight(attacker, tile)
-		if attacker != null:
+		var attackers := _selected_units()
+		_start_village_fight(attackers, tile if _enemies.has_attacker_at(tile) else placed.tile)
+		if not attackers.is_empty():
 			_tutorial.handle(Tutorial.Action.ATTACK_ORDERED)
 		return
 	if not _group.is_empty() and not placed in _group:
@@ -749,6 +750,16 @@ func _on_map_clicked(tile: Vector2i, placed: Village.PlacedItem) -> void:
 	_select(placed)
 	if placed != null:
 		_tutorial.handle(Tutorial.Action.SELECTED, item)
+
+
+## The units of the player that the player selected: the group, or the selected unit.
+func _selected_units() -> Array[Village.PlacedItem]:
+	if not _group.is_empty():
+		return _group.duplicate()
+	var units: Array[Village.PlacedItem] = []
+	if _selected != null and _village.is_own_unit(_selected):
+		units.append(_selected)
+	return units
 
 
 func _select(placed: Village.PlacedItem) -> void:
@@ -1612,12 +1623,12 @@ func _level_up_text(old_level: int) -> String:
 
 
 ## Enemies fight in the village (VillageBattle): the village shows as a battle
-## until the fight ends. unit: a unit of the player that attacks the enemy on
-## target, when the player started the fight with a click.
-func _start_village_fight(unit: Village.PlacedItem = null, target := Vector2i.ZERO) -> void:
+## until the fight ends. units: the units of the player that attack the enemy
+## on target, when the player started the fight with a click.
+func _start_village_fight(units: Array[Village.PlacedItem] = [], target := Vector2i.ZERO) -> void:
 	if _village_fight != null or _quest_screen != null or _survival_screen != null or _tournament_screen != null or not _load_quest_graphics():
 		return
-	_orders.stop_walks()
+	var walks := _orders.stop_walks()
 	var battle := VillageBattle.new(_village, _enemies.take_groups(), _config, _sprites, _rng, _orders.is_busy)
 	_goals.watch_battle(battle.sim)
 	_village_fight = VillageBattleScreen.new(battle, _village, _ui, _cast_ui, _spell_graphics, _config, _sprites, _effects, _camera.position, _battle_neighbour_bar(), _hud, _numbers)
@@ -1629,8 +1640,9 @@ func _start_village_fight(unit: Village.PlacedItem = null, target := Vector2i.ZE
 	_select(null)
 	_show_village(false)
 	add_child(_village_fight)
-	if unit != null:
-		_village_fight.order_attack(unit, target)
+	_village_fight.continue_walks(walks)
+	if not units.is_empty():
+		_village_fight.order_attack(units, target)
 
 
 ## Writes the result of the fight to the village and shows the village again.

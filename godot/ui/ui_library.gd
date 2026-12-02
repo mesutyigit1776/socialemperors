@@ -104,6 +104,25 @@ func map_graphic(symbol: String) -> SpriteLibrary.ItemSprite:
 	return SpriteLibrary.item_sprite(_art, _symbols[symbol], _frame_cache, true)
 
 
+## Frame (from 0) of a symbol drawn at scale on an image of the part that it
+## covers, for a mouse pointer, which takes an image and not a node:
+## [Image, the registration point of the symbol in the image], or [] when
+## the import has no such symbol or the frame draws nothing.
+func frame_image(symbol: String, frame: int, scale: float) -> Array:
+	if not _symbols.has(symbol):
+		return []
+	var id: int = _symbols[symbol]
+	var area := _art.frame_area(id, frame)
+	var image := _art.render(id, frame, scale) if area.size != Vector2i.ZERO else null
+	if image == null:
+		return []
+	# A frame with parts that mix with the map has its layers one below the other; the first is the normal image.
+	var layers := maxi((image.get_meta(&"blend_modes", PackedByteArray()) as PackedByteArray).size(), 1)
+	if layers > 1:
+		image = image.get_region(Rect2i(0, 0, image.get_width(), image.get_height() / layers))
+	return [image, (-_art.canvas(id).position - Vector2(area.position)) * scale]
+
+
 ## A picture of the windows, for example "quests_manager_img_1.jpg", or null.
 func image(name: String) -> Texture2D:
 	return _texture(_dir.path_join("images").path_join(name))

@@ -245,8 +245,9 @@ func _keep_summoned() -> void:
 ## attack range. Units that only flee or never fight (villagers, healers,
 ## passive units) do not start a fight. Bandits that attack search the whole
 ## map; the client takes a target only when its score is not below 0, see
-## BattleSim.SCORE_BASE.
-static func has_contact(village: Village, attacks: Array[VillageAttacks.Group], config: GameConfig, is_busy: Callable) -> bool:
+## BattleSim.SCORE_BASE. tile_of gives the tile where a unit of the player is
+## now: the enemies of the client also see a unit that walks (UnitOrders.tile_of()).
+static func has_contact(village: Village, attacks: Array[VillageAttacks.Group], config: GameConfig, is_busy: Callable, tile_of := func(placed: Village.PlacedItem) -> Vector2i: return placed.tile) -> bool:
 	var enemies: Array[Vector2i] = []
 	var fighting_enemies: Array[Vector2i] = []
 	var searching: Array[Vector2i] = []
@@ -276,17 +277,18 @@ static func has_contact(village: Village, attacks: Array[VillageAttacks.Group], 
 		var def := config.get_item(placed.item_id)
 		if def == null or is_busy.call(placed) or not _is_player_item(village, placed, def):
 			continue
+		var at: Vector2i = tile_of.call(placed) if def.is_unit() else placed.tile
 		var bonus := _score_bonus(def)
-		if bonus >= 0 and _any_within(fighting_enemies, placed.tile, CONTACT_RANGE):
+		if bonus >= 0 and _any_within(fighting_enemies, at, CONTACT_RANGE):
 			return true
-		if def.is_unit() and _fights(def) and _any_within(enemies, placed.tile, CONTACT_RANGE):
+		if def.is_unit() and _fights(def) and _any_within(enemies, at, CONTACT_RANGE):
 			return true
-		if not def.is_unit() and def.attack > 0 and _any_within(enemies, placed.tile, def.attack_range):
+		if not def.is_unit() and def.attack > 0 and _any_within(enemies, at, def.attack_range):
 			return true
 		if bonus < 0:
 			continue
 		for tile in searching:
-			var offset := tile - placed.tile
+			var offset := tile - at
 			var squared := offset.x * offset.x + offset.y * offset.y + (BattleSim.NO_ATTACK_PENALTY if def.attack == 0 else 0)
 			if BattleSim.SCORE_BASE - squared + bonus > -1:
 				return true

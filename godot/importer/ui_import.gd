@@ -183,6 +183,8 @@ const SYMBOLS_AFTER_MARKS := [
 	"IconResourcesMC",
 	# The speech bubble of a unit (IsoUnit.say), for the lines of the captains.
 	"BS_MC",
+	# The pictures of the mouse pointer, one in each frame (MouseCursor).
+	"CursorMC",
 ]
 ## The island window shows 7 pictures side by side; the start and end windows
 ## show a picture for the kind of quest and for the result. The spell windows

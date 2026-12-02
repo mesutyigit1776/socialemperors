@@ -18,17 +18,19 @@ var _view: VillageView
 var _config: GameConfig
 var _rng: RandomNumberGenerator
 var _is_busy: Callable  # True for a unit of the player that is not on the map now, see UnitOrders.is_busy().
+var _tile_of: Callable  # The tile where a unit of the player is now, see UnitOrders.tile_of().
 var _time := 0.0
 var _frame := 0
 var _calm_positions := 0  # The positions after the last fight, see _positions().
 
 
-func _init(village: Village, view: VillageView, config: GameConfig, rng: RandomNumberGenerator, is_busy: Callable) -> void:
+func _init(village: Village, view: VillageView, config: GameConfig, rng: RandomNumberGenerator, is_busy: Callable, tile_of: Callable) -> void:
 	_village = village
 	_view = view
 	_config = config
 	_rng = rng
 	_is_busy = is_busy
+	_tile_of = tile_of
 
 
 ## The map loaded, as at the start of the game and after a quest: new idle
@@ -106,7 +108,7 @@ func _fight_due() -> bool:
 	for group in groups:
 		if group.step_due():
 			return true
-	return VillageBattle.has_contact(_village, groups, _config, _is_busy) and _positions() != _calm_positions
+	return VillageBattle.has_contact(_village, groups, _config, _is_busy, _tile_of) and _positions() != _calm_positions
 
 
 ## A number for the tiles of all units and the number of items of the village.
@@ -114,7 +116,7 @@ func _positions() -> int:
 	var tiles := [_village.items.size()]
 	for placed in _village.items:
 		if _config.get_item(placed.item_id) != null and _config.get_item(placed.item_id).is_unit():
-			tiles.append(placed.tile)
+			tiles.append(_tile_of.call(placed))
 	for group in groups:
 		for attacker in group.attackers:
 			tiles.append(attacker.tile)

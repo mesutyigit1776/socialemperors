@@ -71,14 +71,25 @@ func is_busy(unit: Village.PlacedItem) -> bool:
 	return _harvesting.has(unit)
 
 
+## The tile where the unit is now: while it walks, the village still has the
+## tile where the walk started.
+func tile_of(unit: Village.PlacedItem) -> Vector2i:
+	return _walks[unit].tile if _walks.has(unit) else unit.tile
+
+
 ## A fight starts in the village (VillageBattle): the walking units stop on the
-## tile where they are, and the battle moves them from there. Harvests go on.
-func stop_walks() -> void:
+## tile where they are, and the battle walks them on from there
+## (VillageBattleScreen.continue_walks()). Harvests go on. Returns the last
+## tile of each walk: unit -> tile.
+func stop_walks() -> Dictionary:
+	var ends := {}
 	for walk: Walk in _walks.values():
 		if walk.tile != walk.unit.tile and _village.is_free(walk.tile, walk.unit):
 			_village.move_unit(walk.unit, walk.tile, walk.direction)
 		_view.update_placed(walk.unit)
+		ends[walk.unit] = walk.path.back() if not walk.path.is_empty() else IsoGrid.nearest_tile(walk.point)
 	_walks.clear()
+	return ends
 
 
 ## Sends the unit to the tile, or into the building or to the resource target.
