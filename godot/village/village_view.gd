@@ -12,8 +12,10 @@ signal move_confirmed(placed: Village.PlacedItem, tile: Vector2i, frame: int)
 ## The player clicked on the map outside placement mode. placed is the item on
 ## the tile, or null.
 signal map_clicked(tile: Vector2i, placed: Village.PlacedItem)
-## With selection_tool, the player dragged a box over these units.
+## The player dragged a box over these units: with selection_tool, or from a unit of the player.
 signal units_boxed(units: Array[Village.PlacedItem])
+## A selection box starts (true) or ends (false); the map must not move while it shows.
+signal boxing_changed(active: bool)
 
 const LAND_ITEM_BASE_ID := 1000
 ## The colour around the map for each map style (Village.skin), as in the client.
@@ -41,8 +43,10 @@ const READY_MARK_COLORS := {
 const READY_MARK_RADIUS := 10.0
 const READY_MARK_BORDER_COLOR := Color(0.15, 0.1, 0.05)
 ## A press and release of the left button closer than this is a click; a longer
-## movement pans the map (see MapCamera).
-const CLICK_MAX_DISTANCE := 6.0
+## movement pans the map (see MapCamera). The map also moves during a click. In
+## the client in Ruffle, a move of 25.5 pixels of the stage still gave the
+## order, and one of 27 pixels did not.
+const CLICK_MAX_DISTANCE := 26.0
 ## Decorations do not light up under the mouse (SUBCATFUNC_ATREZZO, see IsoInteractiveElement.highlight).
 const SUBCAT_ATREZZO := 1011
 const INFO_Z_INDEX := 100  ## The label of the hovered item is above the items.
@@ -88,11 +92,11 @@ var _ghost: Sprite2D
 var _outline := Polygon2D.new()
 
 var _press_position := Vector2.INF  # Screen position of the last left button press.
-## The next drag selects the units in a box instead of moving the map; the
-## owner stops the camera while it is set.
+## The next drag selects the units in a box instead of moving the map.
 var selection_tool := false
 var _box_start := Vector2.INF  # Map position where the box started.
 var _box := Polygon2D.new()
+var _box_border := Line2D.new()
 var _group_outlines := Node2D.new()
 var _selection_marks: Array[UiClip] = []  # Children of the item nodes, see show_selection().
 var _group_marks: Array[UiClip] = []  # The same for show_group().
@@ -115,8 +119,12 @@ func _ready() -> void:
 	add_child(_selection)
 	add_child(_group_outlines)
 	add_child(_marks)
-	_box.color = SELECTION_COLOR
+	_box.color = BattleView.BOX_COLOR
 	add_child(_box)
+	_box_border.default_color = BattleView.BOX_BORDER_COLOR
+	_box_border.width = 2.0
+	_box_border.closed = true
+	add_child(_box_border)
 	_placement_layer.add_child(_outline)
 	_placement_layer.visible = false
 	add_child(_placement_layer)
@@ -325,12 +333,17 @@ func _box_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var point := make_input_local(event).position as Vector2
 		if event.pressed:
-			_box_start = point
+			_start_box(point)
 		elif _box_start != Vector2.INF:
 			var box := Rect2(_box_start, Vector2.ZERO).expand(point)
+			var clicked: bool = not selection_tool and event.position.distance_to(_press_position) <= CLICK_MAX_DISTANCE
 			_box_start = Vector2.INF
-			_box.polygon = PackedVector2Array()
+			_show_box(Rect2())
 			selection_tool = false
+			boxing_changed.emit(false)
+			if clicked:
+				_click(point)
+				return
 			var units: Array[Village.PlacedItem] = []
 			for placed: Village.PlacedItem in _nodes:
 				if _nodes[placed] is UnitSprite and _nodes[placed].visible and (_nodes[placed] as UnitSprite).map_rect().intersects(box):
@@ -338,8 +351,19 @@ func _box_input(event: InputEvent) -> void:
 			units_boxed.emit(units)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _box_start != Vector2.INF:
-		var box := Rect2(_box_start, Vector2.ZERO).expand(make_input_local(event).position)
-		_box.polygon = PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
+		_show_box(Rect2(_box_start, Vector2.ZERO).expand(make_input_local(event).position))
+
+
+func _start_box(point: Vector2) -> void:
+	_box_start = point
+	boxing_changed.emit(true)
+
+
+## The selection box of the client (as BattleView draws it), or none for an empty box.
+func _show_box(box: Rect2) -> void:
+	var corners := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]) if box.has_area() else PackedVector2Array()
+	_box.polygon = corners
+	_box_border.points = corners
 
 
 ## Marks the tiles of the items and the tiles: what the tutorial asks for, or
@@ -545,6 +569,13 @@ func _process(_delta: float) -> void:
 		_hover_bar = null
 
 
+## A click at point (map pixels) on the item whose graphic is under it, as
+## the client tests the graphics.
+func _click(point: Vector2) -> void:
+	_press_position = Vector2.INF
+	map_clicked.emit(IsoGrid.map_to_tile(point), _item_under(point))
+
+
 ## The item whose graphic is under point (map pixels): the front unit, or the item on the tile.
 func _item_under(point: Vector2) -> Village.PlacedItem:
 	var found: Village.PlacedItem = null
@@ -557,7 +588,7 @@ func _item_under(point: Vector2) -> Village.PlacedItem:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_placing() and selection_tool:
+	if not is_placing() and (selection_tool or _box_start != Vector2.INF):
 		_box_input(event)
 		return
 	if not is_placing():
@@ -565,13 +596,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_map_hovered = _item_under(make_input_local(event).position)
 			_show_hovered()
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			var point := make_input_local(event).position as Vector2
 			if event.pressed:
 				_press_position = event.position
+				# As in the client, a drag that starts on a unit of the player
+				# selects the units in a box; other drags move the map. The
+				# screens of a neighbour or a spy do not select units.
+				var under := _item_under(point)
+				if under != null and _village.is_own_unit(under) and not units_boxed.get_connections().is_empty():
+					_start_box(point)
 			elif event.position.distance_to(_press_position) <= CLICK_MAX_DISTANCE:
-				_press_position = Vector2.INF
-				var point := make_input_local(event).position as Vector2
-				# The item that the mouse shows (see _item_under()), as in the client, which tests the graphics.
-				map_clicked.emit(IsoGrid.map_to_tile(point), _item_under(point))
+				_click(point)
 		return
 	if event is InputEventMouseMotion:
 		_update_placement(IsoGrid.map_to_tile(make_input_local(event).position))

@@ -457,10 +457,11 @@ func show_panel(shown: bool) -> void:
 ## running, or null; the function returns the slide that runs now.
 static func slide_panel(panel: Control, shown: bool, tween: Tween) -> Tween:
 	var target := PANEL_SHOWN_Y if shown else PANEL_HIDDEN_Y
-	if is_equal_approx(panel.position.y, target):
-		return tween
 	if tween != null:
 		tween.kill()
+	# A slide the other way that started in the same frame stops here.
+	if is_equal_approx(panel.position.y, target):
+		return null
 	tween = panel.create_tween()
 	tween.tween_property(panel, "position:y", target, PANEL_SLIDE_SECONDS)
 	return tween

@@ -122,7 +122,13 @@ func order(unit: Village.PlacedItem, tile: Vector2i, target: Village.PlacedItem)
 	elif not _village.is_free(tile, unit):
 		return "%s cannot stand there." % unit_item.name
 	walk.tile = _walks[unit].tile if _walks.has(unit) else unit.tile
-	walk.path = Pathfinder.find_path(walk.tile, is_goal, func(candidate: Vector2i) -> bool: return _village.is_free(candidate, unit))
+	var can_walk := _walkable_tiles(walk.tile)
+	var goal := tile
+	if walk.goal != Goal.TILE:
+		var to_target := Pathfinder.find_path(walk.tile, is_goal, can_walk)
+		goal = to_target.back() if not to_target.is_empty() else walk.tile
+	# The client's A* search: diagonal steps first, the straight steps after them.
+	walk.path = Pathfinder.find_route(walk.tile, goal, can_walk) if goal != walk.tile else walk.path
 	if walk.path.is_empty() and not is_goal.call(walk.tile):
 		return "%s cannot find a way there." % unit_item.name
 	walk.position = _walks[unit].position if _walks.has(unit) else IsoGrid.tile_to_map(unit.tile)
@@ -135,6 +141,23 @@ func order(unit: Village.PlacedItem, tile: Vector2i, target: Village.PlacedItem)
 	if walk.goal == Goal.TILE and BattleSim.MOVE_SOUNDS.has(unit.item_id):
 		SoundPlayer.play(BattleSim.MOVE_SOUNDS[unit.item_id])
 	return ""
+
+
+## The tiles that a walk can use, as in a battle (BattleSim.blocks_walks()):
+## other units and farms do not block it. The port also lets the unit leave
+## start when an item covers it, so that a crowded unit can walk away.
+func _walkable_tiles(start: Vector2i) -> Callable:
+	var blocked := {}
+	for placed in _village.items:
+		var item := _config.get_item(placed.item_id)
+		if item == null or not BattleSim.blocks_walks(item):
+			continue
+		var area := Village.footprint(item, placed.tile)
+		for y in range(area.position.y, area.end.y):
+			for x in range(area.position.x, area.end.x):
+				blocked[Vector2i(x, y)] = true
+	var map := Rect2i(0, 0, IsoGrid.MAP_TILES, IsoGrid.MAP_TILES)
+	return func(candidate: Vector2i) -> bool: return candidate == start or (map.has_point(candidate) and not blocked.has(candidate))
 
 
 func _process(delta: float) -> void:

@@ -40,7 +40,7 @@ static func find_path(start: Vector2i, is_goal: Callable, is_free: Callable) -> 
 	return result
 
 
-## The client's A* search, which battles use: the tiles from start (not
+## The client's A* search, which battles and village walks use: the tiles from start (not
 ## included) to goal (included). Like the client, it returns [goal] when start is
 ## goal, and nothing when start or goal is not free or goal cannot be reached.
 ## Among open tiles with the same cost it takes the one nearest to goal in

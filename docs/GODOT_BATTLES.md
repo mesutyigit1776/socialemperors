@@ -70,7 +70,7 @@ Most of the volume is in the special abilities and the quest scripts. The core r
 | `battle_ai.gd` | `BattleAI`: the conditions and states of a unit, as in the client. |
 | `battle_projectile.gd` | `BattleProjectile`: the two kinds of shots of the client and which shooter uses which. |
 | `battle_ability.gd`, `abilities/` | `BattleAbility`: the interface for special abilities. The healer is the first ability. |
-| `village/pathfinder.gd` | `find_route()`: the A* search of the client (costs 10 and 14), which battles use. |
+| `village/pathfinder.gd` | `find_route()`: the A* search of the client (costs 10 and 14), which battles and the walks in the village use. |
 
 The rules come from the client:
 

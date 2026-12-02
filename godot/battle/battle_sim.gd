@@ -232,7 +232,7 @@ func add_item(def: GameConfig.ItemDef, tile: Vector2i, team: BattleFighter.Team)
 		for x in range(area.position.x, area.end.x):
 			for y in range(area.position.y, area.end.y):
 				_tiles[Vector2i(x, y)] = item
-				if def.subcat_functional != SUBCAT_FARM:
+				if blocks_walks(def):
 					_blocked[Vector2i(x, y)] = true
 	if def.subcat_functional == SUBCAT_TOWER:
 		_towers += 1
@@ -260,6 +260,14 @@ func add_water(tiles: Array[Vector2i]) -> void:
 	for tile in tiles:
 		_water[tile] = true
 		_blocked[tile] = true
+
+
+## Walking units go around the tiles of an item of this kind: all items except
+## units, terrain and farms. Units do not block a path. The village walks
+## (UnitOrders) use the same rule, because the client has one map engine for
+## both.
+static func blocks_walks(def: GameConfig.ItemDef) -> bool:
+	return not def.is_unit() and def.category_id != CATEGORY_TERRAIN and def.subcat_functional != SUBCAT_FARM
 
 
 ## A tile on the map without an item and without water, as the client finds

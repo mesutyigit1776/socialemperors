@@ -141,7 +141,6 @@ const FIRST_OFFER_ICON := "viralFirstOffer"  ## The symbol of the icon, see Firs
 const SHIELD_ENABLED := "shieldEnabled"
 const SHIELD_DISABLED := "shieldDisabled"
 const MAX_GROUP := 20  ## MAX_SELECTED_OBJECTS of the client.
-const GROUP_RINGS := 6
 
 
 func _ready() -> void:
@@ -200,6 +199,7 @@ func _ready() -> void:
 		_view.map_clicked.connect(_on_map_clicked)
 		_view.units_boxed.connect(_on_units_boxed)
 		_view.units_selected = func() -> bool: return not _selected_units().is_empty()
+		_view.boxing_changed.connect(func(active: bool) -> void: _camera.panning = not active)
 		_specials = SpecialActions.new(_village, _config, _rng)
 		_goals = GoalBook.new(_village, _config, _goal_steps, _host)
 		_tutorial = Tutorial.new(_village, _config, _host)
@@ -715,7 +715,8 @@ func _on_map_clicked(tile: Vector2i, placed: Village.PlacedItem) -> void:
 		if not attackers.is_empty():
 			_tutorial.handle(Tutorial.Action.ATTACK_ORDERED)
 		return
-	if not _group.is_empty() and not placed in _group:
+	if not _group.is_empty() and not placed in _group \
+			and (placed == null or _group.any(func(unit: Village.PlacedItem) -> bool: return _can_use(unit, placed))):
 		_order_group(tile, placed)
 		return
 	if placed != null and placed == _last_click and placed == _selected and _village.is_own_unit(placed) \
@@ -725,14 +726,14 @@ func _on_map_clicked(tile: Vector2i, placed: Village.PlacedItem) -> void:
 	_last_click = placed
 	_last_click_msec = Time.get_ticks_msec()
 	if _selected != null and _village.is_own_unit(_selected) and placed != _selected \
-			and (placed == null or _village.can_enter(_selected, placed) or _village.can_harvest(_selected, placed) or _village.can_repair(_selected, placed)):
+			and (placed == null or _can_use(_selected, placed)):
 		if not _tutorial.allows_orders():
 			return
 		var error := _orders.order(_selected, tile, placed)
 		_hud.show_message(error)
 		if error.is_empty():
+			# The unit stays selected, as in the client.
 			SoundPlayer.play(SoundEffect.ROLL_OVER)  # The client plays it for each move order of the player.
-			_select(null)
 			_tutorial.handle(Tutorial.Action.UNIT_ORDERED, _config.get_item(placed.item_id) if placed != null else null)
 		return
 	if placed != null and _village.seconds_to_ready(placed, _now()) == 0:
@@ -872,10 +873,16 @@ func _complete_training(building: Village.PlacedItem, now: int) -> bool:
 
 ## A unit arrived, went into a building or finished a harvest.
 func _on_units_changed(message: String, old_level: int) -> void:
-	if _selected != null and _selected not in _village.items:
+	if _selected != null and (_selected not in _village.items or _orders.is_busy(_selected)):
 		_select(null)
 	elif _selected != null:
 		_select(_selected)
+	elif not _group.is_empty():
+		# Units that went into a building or harvest leave the selected group.
+		var left: Array[Village.PlacedItem] = []
+		left.assign(_group.filter(func(unit: Village.PlacedItem) -> bool: return unit in _village.items and not _orders.is_busy(unit)))
+		if left.size() < _group.size():
+			_select_group(left)
 	_update_store()
 	if _save() and not message.is_empty():
 		_hud.show_message(message + _level_up_text(old_level))
@@ -1827,7 +1834,6 @@ func _start_selection_tool() -> void:
 
 
 func _on_units_boxed(units: Array[Village.PlacedItem]) -> void:
-	_camera.panning = true
 	var own: Array[Village.PlacedItem] = []
 	own.assign(units.filter(func(placed: Village.PlacedItem) -> bool: return _village.is_own_unit(placed) and not _orders.is_busy(placed)))
 	_select_group(own.slice(0, MAX_GROUP))
@@ -1873,44 +1879,35 @@ func _select_group(units: Array[Village.PlacedItem]) -> void:
 		_hud.show_message("%d units selected. Click a place, a building or a resource." % units.size())
 
 
-## Each unit of the group goes to its own free tile near the clicked tile, or
-## to the clicked building or resource when it can.
+## A unit can go into the item, harvest it or repair it.
+func _can_use(unit: Village.PlacedItem, target: Village.PlacedItem) -> bool:
+	return _village.can_enter(unit, target) or _village.can_harvest(unit, target) or _village.can_repair(unit, target)
+
+
+## The units of the group go to the clicked building or resource when they
+## can use it. The others walk in the formation of the client
+## (BattleSim.order()): a square from the clicked tile, or the rings around the
+## clicked item. The group stays selected, as in the client.
 func _order_group(tile: Vector2i, target: Village.PlacedItem) -> void:
-	var taken: Array[Vector2i] = []
+	var walkers: Array[Village.PlacedItem] = []
 	var sent := 0
 	for unit in _group:
 		if not unit in _village.items:
 			continue
-		var error := ""
-		if target != null and (_village.can_enter(unit, target) or _village.can_harvest(unit, target) or _village.can_repair(unit, target)):
-			error = _orders.order(unit, tile, target)
+		if target != null and _can_use(unit, target):
+			if _orders.order(unit, tile, target).is_empty():
+				sent += 1
 		else:
-			var free := _group_tile(tile, taken, unit)
-			if free == Village.ANY_TILE:
-				continue
-			taken.append(free)
-			error = _orders.order(unit, free, null)
-		if error.is_empty():
+			walkers.append(unit)
+	var is_free := func(candidate: Vector2i) -> bool: return _village.is_free(candidate)
+	var tiles := BattleFormation.spiral_tiles(target.tile, walkers.size(), is_free) if target != null \
+			else BattleFormation.square_tiles(tile, walkers.size(), is_free)
+	for i in tiles.size():
+		if _orders.order(walkers[i], tiles[i], null).is_empty():
 			sent += 1
-	_group.clear()
-	_view.show_group(_group)
-	_hud.portraits.show_units([])
-	_show_special_portraits(false)
-	_hud.show_panel(false)
 	if sent > 0:
 		SoundPlayer.play(SoundEffect.ROLL_OVER)
 	_hud.show_message("" if sent > 0 else "The units cannot go there.")
-
-
-## The free tile nearest to tile that no other unit of the group takes.
-func _group_tile(tile: Vector2i, taken: Array[Vector2i], unit: Village.PlacedItem) -> Vector2i:
-	for ring in range(0, GROUP_RINGS):
-		for y in range(tile.y - ring, tile.y + ring + 1):
-			for x in range(tile.x - ring, tile.x + ring + 1):
-				var candidate := Vector2i(x, y)
-				if maxi(absi(x - tile.x), absi(y - tile.y)) == ring and not candidate in taken and _village.is_free(candidate, unit):
-					return candidate
-	return Village.ANY_TILE
 
 
 ## In step 26 of the tutorial, the farm with the villager produces faster. Returns true when it changed.
