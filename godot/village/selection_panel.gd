@@ -37,6 +37,8 @@ enum Kind { NONE, HOUSE, UNIT, SPECIAL, FARM, BARRACKS }
 
 const SYMBOLS := {Kind.HOUSE: "EP_House_MC", Kind.UNIT: "EP_UnitMC", Kind.SPECIAL: "EP_SpecialUnitMc", Kind.FARM: "EP_Farm_MC", Kind.BARRACKS: "EP_NewBarracksMC"}
 const QUEUE_PORTRAITS := 5
+## The picture of a unit in the queue sits inside the frame of its place.
+const QUEUE_PICTURE_INSET := 4.0
 const EXTRAS_WIDTH := 330
 const EXTRAS_MAX_HEIGHT := 260
 
@@ -361,18 +363,35 @@ func _fill_barracks() -> void:
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		thumb.add_child(picture)
 	_clip.set_text("trainUnit/txtTitle", _config.text("BARRACKS_TRAIN_BUTTON"))
-	# The client shows the first cost with its icon and the food below it.
+	# The client shows the first cost with its icon and the food below it. A
+	# unit that costs only food (a villager) has no first cost.
 	var codes := costs.keys().filter(func(code: String) -> bool: return code != "f")
-	var first: String = codes[0] if not codes.is_empty() else "g"
-	_clip.set_text("trainUnit/cost", _short(costs.get(first, 0)))
-	_clip.clip("trainUnit/iconResources").show_frame(StoreWindow.COST_FRAMES.get(first, 1))
+	_clip.set_part_visible("trainUnit/cost", not codes.is_empty())
+	_clip.set_part_visible("trainUnit/iconResources", not codes.is_empty())
+	if not codes.is_empty():
+		_clip.set_text("trainUnit/cost", _short(costs[codes[0]]))
+		_clip.clip("trainUnit/iconResources").show_frame(StoreWindow.COST_FRAMES.get(codes[0], 1))
 	_clip.set_text("trainUnit/costFood", _short(costs.get("f", 0)))
-	_clip.set_text("trainUnit/txCostTime", VillageHud.duration(unit.training_time))
+	_clip.set_text("trainUnit/txCostTime", _clock_time(unit.training_time))
+	# Each unit in the queue shows its picture in a place; the other places show the empty place.
 	for index in range(1, QUEUE_PORTRAITS + 1):
 		var portrait := _clip.clip("queuePortrait%d" % index)
-		if portrait != null:
-			portrait.modulate.a = 1.0 if index <= queued else 0.35
-	_clip.set_text("txRemaining", "" if queued == 0 else VillageHud.duration(seconds_left))
+		if portrait == null:
+			continue
+		var picture: TextureRect = portrait.get_node_or_null("unit")
+		if index <= queued and picture == null:
+			var place := portrait.bounds().grow(-QUEUE_PICTURE_INSET)
+			picture = TextureRect.new()
+			picture.name = "unit"
+			picture.texture = _ui.thumb(unit.img_name)
+			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			picture.position = place.position
+			picture.size = place.size
+			picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			portrait.add_child(picture)
+		elif index > queued and picture != null:
+			picture.free()
+	_clip.set_text("txRemaining", "" if queued == 0 else _time_left(seconds_left))
 	_clip.set_part_visible("speedup", speed_up_cost > 0)
 	_clip.set_text("speedup/txtSpeedUpTitle", _config.text("BARRACKS_SPEED_UP"))
 	_clip.set_text("speedup/txSpeedupCost", str(speed_up_cost))
@@ -398,6 +417,25 @@ static func show_life(clip: UiClip, health: int, life: int) -> void:
 ## The client writes 10000 and more as thousands: "12k".
 static func _short(value: int) -> String:
 	return "%dk" % (value / 1000) if value >= 10000 else str(value)
+
+
+## The training time of a unit as the button of the client writes it: "00:05",
+## "05:30". The art of the field has "00:00:00" for times of an hour and more.
+static func _clock_time(seconds: int) -> String:
+	if seconds >= 3600:
+		return "%02d:%02d:%02d" % [seconds / 3600, seconds % 3600 / 60, seconds % 60]
+	return "%02d:%02d" % [seconds / 60, seconds % 60]
+
+
+## The time to the next trained unit as the client writes it under the unit:
+## 2", 5' 25". The art of the field has 1h 30' for times of an hour and more.
+static func _time_left(seconds: float) -> String:
+	var total := ceili(seconds)
+	if total >= 3600:
+		return "%dh %d'" % [total / 3600, total % 3600 / 60]
+	if total >= 60:
+		return "%d' %d\"" % [total / 60, total % 60]
+	return "%d\"" % total
 
 
 func _ask_sell() -> void:

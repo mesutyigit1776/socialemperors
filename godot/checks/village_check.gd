@@ -564,6 +564,8 @@ func _check_training() -> bool:
 	var first := village.complete_training(town_hall, T + 5)
 	_check(first != null and first.item_id == VILLAGER and village.queued_units(town_hall) == 4, "the first villager comes out after 5 seconds")
 	_check(Village.footprint(_config.get_item(TOWN_HALL), town_hall.tile).grow(1).has_point(first.tile), "the villager comes out next to the town hall")
+	# Not behind the building, where its picture hides the unit.
+	_check(first.tile == town_hall.tile + Vector2i.ONE, "the villager comes out on the tile in front of the town hall, as in the client")
 	_expect("after the first villager", village, {"xp": xp + 5})
 	_check(village.complete_training(town_hall, T + 9) == null and village.complete_training(town_hall, T + 10) != null, "the next villager comes out 5 seconds later")
 	for i in 3:

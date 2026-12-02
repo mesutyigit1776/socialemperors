@@ -1115,15 +1115,15 @@ func speed_up_training(building: PlacedItem, now: int) -> Training:
 	return Training.OK
 
 
-## Puts the next trained unit on the free tile nearest to the building, as the
-## server command "pop_queue_unit" does, and gives its experience. Returns the
-## unit, or null when it is not ready or no tile is free. The server does not
-## change the time of the queue, so after a reload all units of a queue are
-## ready after the time of one. The port moves the time to the next unit.
+## Puts the next trained unit in front of the building (_training_exit_tile()),
+## as the server command "pop_queue_unit" does, and gives its experience.
+## Returns the unit, or null when it is not ready or no tile is free. The
+## server does not change the time of the queue, so after a reload all units of
+## a queue are ready after the time of one. The port moves the time to the next unit.
 func complete_training(building: PlacedItem, now: int) -> PlacedItem:
 	if seconds_to_trained(building, now) != 0 or building.item_id == SOUL_MIXER:
 		return null
-	var tile := free_tile_around(_covered_tiles(building))
+	var tile := _training_exit_tile(building)
 	if tile == ANY_TILE:
 		return null
 	var queue := _queue(building)
@@ -1134,6 +1134,28 @@ func complete_training(building: PlacedItem, now: int) -> PlacedItem:
 	var placed := _add_player_unit(unit, tile, 0, now)
 	happened.emit(VillageEvent.Kind.TRAINED, {"building": building.item_id, "unit": unit.id})
 	return placed
+
+
+## The tile on which a trained unit comes out, or ANY_TILE. The client puts it
+## in front of the building, where the player sees it: in the rings around the
+## building, on the tiles that are not behind the front tile of the building,
+## nearest to the front corner of the ring first. In Ruffle, 17 villagers of a
+## town hall came out one by one. The first 14 took the tiles of this order in
+## the first two rings; at the same distance, the client took either side
+## first. Then the client took 2 tiles at the sides of the first ring, which
+## are a row behind the front tile, before the third ring; the port takes the
+## third ring.
+func _training_exit_tile(building: PlacedItem) -> Vector2i:
+	var area := _covered_tiles(building)
+	var front := area.end - Vector2i.ONE
+	for ring in range(1, IsoGrid.MAP_TILES):
+		var corner := front + Vector2i(ring, ring)
+		# Up to 2 * ring tiles from the corner, a tile is not behind the front tile.
+		for side in range(0, 2 * ring + 1):
+			for tile: Vector2i in [corner - Vector2i(0, side), corner - Vector2i(side, 0)]:
+				if is_free(tile):
+					return tile
+	return free_tile_around(area)
 
 
 ## The production time of the building in seconds, or -1 when it does not produce.

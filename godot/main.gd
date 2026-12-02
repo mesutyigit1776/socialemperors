@@ -925,13 +925,14 @@ func _on_speed_up_requested() -> void:
 		_hud.show_message("The training is finished for %d cash." % cost)
 
 
+## A click on a unit in the queue takes the last unit out and gives back its
+## costs. The client shows no message for it.
 func _on_unqueue_requested() -> void:
 	if _selected == null or _village.unqueue_unit(_selected) != Village.Training.OK:
 		return
 	_update_store()
 	_update_production()
-	if _save():
-		_hud.show_message("%s left the training queue. You got its cost back." % _village.trained_unit(_selected).name)
+	_save()
 
 
 func _on_unit_out_requested(index: int) -> void:
